@@ -9,9 +9,18 @@ Example:
 
 __author__ = "Charlene De Guzman"
 __version__ = "1"
-
+""" A06: Vulnerable and Outdate Components
+I am not sure what version of requests is currently downloaded,
+but I am pretty sure that requests might be an outdated dependency.
+Please double check this :)
+"""
 import requests
-import pickle
+""" A08: Software and Data Integrity Failures
+The module imported is known to have unsafe deserialization because
+it allows arbitrary code execution during deserialization.
+This is a critical security risk for handling untrusted data.
+"""
+import pickle 
 import base64
 import logging
 import traceback
@@ -28,7 +37,11 @@ ACCOUNTS = {
 }
 
 HARDCODED_PIN = "0000"
+""" A07: Identification and Authentication Failures
+There are hardcoded credentials here. Best practice to put them in
+a .env or a secrets manager :)
 
+"""
 VALID_TASKS = ["balance", "deposit", "exit", "load_profile", "fetch_rate"]
 
 
@@ -36,6 +49,10 @@ def authenticate():
     """Prompts the user for a PIN and validates it."""
     attempts = 0
     while True:
+        """A04: Insecure Design
+        There isnt a rate limiting or a lockout mechanism. This isnt good
+        because attackers can brute force this.
+        """
         pin = input("Enter your PIN: ")
         if pin == HARDCODED_PIN:
             print("PIN accepted.")
@@ -53,7 +70,9 @@ def get_account_number():
         raise TypeError("Account number must be an int type.")
     if account_number not in ACCOUNTS:
         raise ValueError("Account number entered does not exist.")
-
+    """A01: Broken Access Control
+    There doesnt seem to be authentication to verify of the user owns the targeted account.    
+    """
     logging.info(f"Account accessed: {account_number} balance={ACCOUNTS[account_number]['balance']}")
     return account_number
 
@@ -61,8 +80,13 @@ def get_account_number():
 def get_amount():
     """Prompts the user to input the amount to deposit and returns it as a float."""
     amount_input = input("Enter an amount: ")
+    """ A03: Injection
+    There is no filtering of the user input making this sequence of code
+    vulnerable to attacks.
+    
+    """
     amount = eval(amount_input)
-
+    
     if not isinstance(amount, (int, float)):
         raise TypeError("Amount must be a numeric type.")
     if amount <= 0:
