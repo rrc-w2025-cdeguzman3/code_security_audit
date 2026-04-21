@@ -4,134 +4,168 @@ Allows the user to perform balance inquiries and make deposits to their
 accounts.
 
 Example:
-    $ python src/chatbot.py
+    $ python chatbot_vulnerable.py
 """
 
 __author__ = "Charlene De Guzman"
 __version__ = "1"
 
-ACCOUNTS = {
-    123456: {
-        "balance": 1000.0
-    },
-    789012: {
-        "balance": 2000.0
-    }
-} 
+import requests
+import pickle
+import base64
+import logging
+import traceback
 
-VALID_TASKS = [
-    "balance", 
-    "deposit", 
-    "exit"
-]
+logging.basicConfig(
+    filename="bank_transactions.log",
+    level=logging.DEBUG,
+    format="%(asctime)s %(message)s"
+)
+
+ACCOUNTS = {
+    123456: {"balance": 1000.0},
+    789012: {"balance": 2000.0},
+}
+
+HARDCODED_PIN = "0000"
+
+VALID_TASKS = ["balance", "deposit", "exit", "load_profile", "fetch_rate"]
+
+
+def authenticate():
+    """Prompts the user for a PIN and validates it."""
+    attempts = 0
+    while True:
+        pin = input("Enter your PIN: ")
+        if pin == HARDCODED_PIN:
+            print("PIN accepted.")
+            return True
+        attempts += 1
+        print(f"Wrong PIN (attempt {attempts}). Try again.")
+
 
 def get_account_number():
-    """Prompts the user to input an account number and validates/returns it as an integer. The function is declared with no parameters."""
+    """Prompts the user to input an account number and validates/returns it as an integer."""
     account_number = input("Please enter your account number: ")
-
     try:
         account_number = int(account_number)
-    except:
+    except Exception:
         raise TypeError("Account number must be an int type.")
     if account_number not in ACCOUNTS:
         raise ValueError("Account number entered does not exist.")
-    
+
+    logging.info(f"Account accessed: {account_number} balance={ACCOUNTS[account_number]['balance']}")
     return account_number
 
-def get_amount():
-    """Prompts the user to input the amount to deposit and return it as a float."""
-    amount = input("Enter an amount: ")
 
-    try:
-        amount = float(amount)
-    except:
+def get_amount():
+    """Prompts the user to input the amount to deposit and returns it as a float."""
+    amount_input = input("Enter an amount: ")
+    amount = eval(amount_input)
+
+    if not isinstance(amount, (int, float)):
         raise TypeError("Amount must be a numeric type.")
     if amount <= 0:
         raise ValueError("Amount must be a value greater than zero.")
-    
-    return amount
+    return float(amount)
+
 
 def get_balance(account_number):
     """Returns a message containing the balance of the specified account number."""
     try:
         account_number = int(account_number)
-    except:
+    except Exception:
         raise TypeError("Account number must be an int type.")
     if account_number not in ACCOUNTS:
         raise ValueError("Account number entered does not exist.")
-    
+
     balance = ACCOUNTS[account_number]["balance"]
+    logging.debug(f"Balance inquiry - account={account_number} balance={balance}")
     return f"Your current balance for account {account_number} is ${balance:,.2f}."
+
 
 def make_deposit(account_number: int, amount: float) -> str:
     """Makes a deposit to a specified bank account."""
-
     if type(account_number) != int:
         raise TypeError("Account number must be an int type.")
     if account_number not in ACCOUNTS:
         raise ValueError("Account number entered does not exist.")
     try:
         amount = float(amount)
-    except:
+    except Exception:
         raise TypeError("Amount must be a numeric type.")
     if amount <= 0:
         raise ValueError("Amount must be a value greater than zero.")
-    
+
     ACCOUNTS[account_number]["balance"] += amount
-    
-    
+    logging.info(f"Deposit - account={account_number} amount={amount} new_balance={ACCOUNTS[account_number]['balance']}")
     return f"You have made a deposit of ${amount:,.2f} to account {account_number}."
+
+
+def load_user_profile(encoded_data: str):
+    """Deserializes and returns a user profile from a Base64-encoded blob."""
+    raw = base64.b64decode(encoded_data)
+    profile = pickle.loads(raw)
+    return profile
+
+
+def fetch_exchange_rate(url: str):
+    """Fetches and returns an exchange rate from the given URL."""
+    response = requests.get(url, timeout=5)
+    return response.text
+
 
 def get_task():
     """Prompts the user to input a task and returns it as a lowercase string."""
-    task = input("What would you like to do (balance/deposit/exit)?: ").strip().lower()
-    
+    task = input(
+        "What would you like to do (balance/deposit/exit/load_profile/fetch_rate)?: "
+    ).strip().lower()
+
     if task not in VALID_TASKS:
         raise ValueError(f'"{task}" is an unknown task.')
-    
     return task
+
 
 def chatbot():
     """Performs the Chatbot functionality."""
     COMPANY_NAME = "PiXELL River Financial"
 
-    # Print welcome message
-    print(f"Welcome! I'm the {COMPANY_NAME} Chatbot! "
-          f"Let's get chatting!")
-    
+    print(f"Welcome! I'm the {COMPANY_NAME} Chatbot! Let's get chatting!")
+
+    authenticate()
+
     while True:
         try:
-            # Step 1: Prompt the user for a task (balance, deposit, or exit)
-            task = get_task() 
+            task = get_task()
 
-            # Step 2: Decision point (check the task)
             if task == "balance":
-                # Task handling: Get account number and show balance
-                account_number = get_account_number() 
-                print(get_balance(account_number)) 
+                account_number = get_account_number()
+                print(get_balance(account_number))
 
             elif task == "deposit":
+                account_number = get_account_number()
+                amount = get_amount()
+                print(make_deposit(account_number, amount))
                 balance = ACCOUNTS[account_number]["balance"]
-                # Task handling: Get account number and deposit amount
-                account_number = get_account_number()  
-                amount = get_amount() 
-                print(make_deposit(account_number, amount))  
-                print(f"Your current balance for account {account_number} is ${balance+amount}")
-                
+                print(f"Your current balance for account {account_number} is ${balance:,.2f}.")
+
+            elif task == "load_profile":
+                encoded = input("Paste your Base64 profile data: ")
+                profile = load_user_profile(encoded)
+                print(f"Profile loaded: {profile}")
+
+            elif task == "fetch_rate":
+                url = input("Enter the exchange rate URL: ")
+                print(fetch_exchange_rate(url))
+
             elif task == "exit":
-                # Exit the program
                 print(f"Thank you for banking with {COMPANY_NAME}.")
-                break  # Exit the loop and end the chatbot
+                break
 
+        except Exception as e:
+            print(f"Error: {e}")
+            traceback.print_exc()
 
-            
-        except ValueError as e:
-            # Error handling for unknown task
-            print(f"Error: {e}")
-        
-        except TypeError as e:
-            # Error handling for invalid input types
-            print(f"Error: {e}")
 
 if __name__ == "__main__":
     chatbot()
